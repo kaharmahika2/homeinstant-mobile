@@ -6,15 +6,15 @@ Customers can browse 51 everyday grocery products across 6 categories, manage a 
 
 ## Screenshots
 
-Drop phone screenshots into `screenshots/` using the filenames below:
-
-| Home | Categories & Search | Product Detail | Cart & Checkout |
+| Home | Cart & Coupons | Add Address | Checkout Address |
 |---|---|---|---|
-| ![Home](screenshots/home.png) | ![Catalog](screenshots/catalog.png) | ![Product Detail](screenshots/product_detail.png) | ![Checkout](screenshots/checkout.png) |
+| ![Home](screenshots/home.png) | ![Cart & Coupons](screenshots/cart.png) | ![Add Address](screenshots/add_address.png) | ![Checkout Address](screenshots/checkout_address.png) |
 
-| Order Tracking | Admin Panel | Store Manager | Delivery Partner |
+| Payment & Bill | Mock Payment | Order Placed | Order Tracking |
 |---|---|---|---|
-| ![Order Tracking](screenshots/order_tracking.png) | ![Admin Panel](screenshots/admin_panel.png) | ![Store Manager](screenshots/store_manager.png) | ![Delivery Partner](screenshots/delivery_partner.png) |
+| ![Payment & Bill](screenshots/checkout_payment.png) | ![Mock Payment](screenshots/payment_success.png) | ![Order Placed](screenshots/order_placed.png) | ![Order Tracking](screenshots/order_tracking.png) |
+
+*(Personal phone number and street address details in the sample screenshots are blurred.)*
 
 ## Key Features
 
