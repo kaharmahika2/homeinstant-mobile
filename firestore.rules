@@ -1,0 +1,148 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    function isAdmin() {
+      return isSignedIn() && userRole() == 'admin';
+    }
+    function isStoreManager() {
+      return isSignedIn() && userRole() == 'store_manager';
+    }
+    function isDeliveryPartner() {
+      return isSignedIn() && userRole() == 'delivery_partner';
+    }
+    function isStaff() {
+      return isAdmin() || isStoreManager();
+    }
+    function orderOwner() {
+      return isSignedIn()
+        && (resource.data.userId == request.auth.uid
+            || resource.data.customerId == request.auth.uid);
+    }
+
+    // Public catalog — readable by everyone, writable by admin + store manager.
+    match /products/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /coupons/{id} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
+
+    // User profiles — signed-in users can read (needed for the
+    // first-user-becomes-admin check and role directories).
+    // Role/isActive changes are admin-only; nobody can promote themselves.
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      // New profiles are always customers — role assignment is admin-only
+      // (or via Cloud Functions). Prevents self-promotion.
+      allow create: if isSignedIn()
+        && request.resource.data.role in ['customer', 'user'];
+      allow update: if isOwner(uid)
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['role', 'isActive'])
+            || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // Carts, wishlists, addresses, notifications — owner-only.
+    match /carts/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+    match /wishlists/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+    match /addresses/{id} {
+      allow read, write: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+    match /notifications/{id} {
+      allow read: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // Orders — RBAC:
+    //  read:   owner, admin, store manager (all), delivery partner (assigned)
+    //  create: signed-in customer, always starts 'placed'
+    //  update: per-role transition rules below
+    //  delete: admin only
+    match /orders/{id} {
+      allow read: if isSignedIn() && (
+        orderOwner()
+        || isAdmin()
+        || isStoreManager()
+        || (isDeliveryPartner()
+            && resource.data.deliveryPartnerId == request.auth.uid));
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'placed';
+
+      allow update: if isAdmin()
+        // Store manager: order flow + partner assignment fields only.
+        || (isStoreManager()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'updatedAt', 'statusHistory',
+                           'storeManagerId', 'deliveryPartnerId',
+                           'deliveryPartnerName', 'paymentStatus'])
+            && request.resource.data.status in
+                 ['placed', 'confirmed', 'packing', 'ready_for_pickup',
+                  'on_the_way', 'delivered', 'cancelled'])
+        // Delivery partner: only their assigned on_the_way → delivered.
+        || (isDeliveryPartner()
+            && resource.data.deliveryPartnerId == request.auth.uid
+            && resource.data.status == 'on_the_way'
+            && request.resource.data.status == 'delivered'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'updatedAt', 'statusHistory',
+                           'paymentStatus']))
+        // Customer: cancel own order only.
+        || (isSignedIn()
+            && orderOwner()
+            && request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'updatedAt', 'statusHistory']));
+
+      allow delete: if isAdmin();
+    }
+
+    // Product reviews — any signed-in user can read/write.
+    match /reviews/{id} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Audit log — readable by admins; anyone signed-in may append
+    // an entry about their own action.
+    match /auditLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

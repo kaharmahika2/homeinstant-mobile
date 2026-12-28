@@ -1,0 +1,11 @@
+{
+  "name": "homeinstant-functions",
+  "description": "HomeInstant RBAC Cloud Functions (role assignment, order transitions, delivery)",
+  "engines": { "node": "20" },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^6.1.0"
+  },
+  "private": true
+}
